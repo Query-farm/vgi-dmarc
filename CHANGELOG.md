@@ -1,7 +1,7 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 — 2026-12-04
 
-Initial worker generated from the VGI starter template.
-
-Targets: @query-farm/vgi 0.52 · VGI protocol 3.4 · Haybarn 2.0.1rc3 · vgi-lint-check 2.x (unpinned)
+- New TypeScript dmarc worker with typed SQL readers and explicit diagnostics.
+- Bounded input processing, authored fixtures, unit and three-transport SQL tests.
+- Isolated compiled-artifact checks with stock DuckDB and an executed SQL article.

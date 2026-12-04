@@ -5,25 +5,17 @@ HAYBARN_VERSION ?= 2.0.1rc3
 # vgi-lint is deliberately not pinned: the gate tracks the current quality bar.
 VGI_LINT        := uvx --prerelease=allow --from 'vgi-lint-check>=2,<3' vgi-lint lint
 LINT_ARGS       ?=
-WORKER          := $(CURDIR)/bin/vgi-starter-worker
+WORKER          := $(CURDIR)/bin/vgi-dmarc-worker
 TOOLS           := $(CURDIR)/.tools
 HAYBARN_UNITTEST := $(TOOLS)/bin/haybarn-unittest
 TRANSPORT       ?= stdio
 
 .DEFAULT_GOAL := help
-.PHONY: help build test test-unit test-sql test-sql-all lint lint-explain lint-ai fmt check run run-http debug tools template-diff clean
-# template-only:start
-.PHONY: init
-# template-only:end
+.PHONY: compile test-stock example-audit help build test test-unit test-sql test-sql-all lint lint-explain lint-ai fmt check run run-http debug tools template-diff clean
 
 help: ## List the targets
 	@awk 'BEGIN{FS=":.*## "} /^[a-zA-Z_-]+:.*## /{printf "  %-14s %s\n",$$1,$$2}' $(MAKEFILE_LIST)
 
-# template-only:start
-init: ## Rename this template: make init NAME=weather
-	@test -n "$(NAME)" || { echo "usage: make init NAME=<snake_case_name>"; exit 2; }
-	uv run --no-project python scripts/vgi_template.py init $(NAME)
-# template-only:end
 
 build: ## Install the worker's dependencies into node_modules
 	bun install --frozen-lockfile
@@ -66,7 +58,7 @@ run-http: build ## Serve over HTTP on port 8000
 	$(WORKER) --http --host 127.0.0.1 --port 8000
 
 debug: build tools ## Run one query against the worker with debug logging on stderr
-	@printf "LOAD vgi;\nATTACH 'starter' (TYPE vgi, LOCATION '$(WORKER) --debug');\nSELECT starter.main.greet('debug');\n" \
+	@printf "LOAD vgi;\nATTACH 'dmarc' (TYPE vgi, LOCATION '$(WORKER) --debug');\nSELECT dmarc.main.parse('invalid');\n" \
 	  | uvx --from haybarn-cli==$(HAYBARN_VERSION) haybarn -no-agent
 
 template-diff: ## Show upstream template changes since this project was created
@@ -74,3 +66,12 @@ template-diff: ## Show upstream template changes since this project was created
 
 clean: ## Remove build outputs and tool caches
 	rm -rf node_modules .tools dist
+
+compile: build ## Compile a standalone executable for the current platform
+	bun build src/worker.ts --compile --outfile dist/vgi-dmarc-worker
+
+test-stock: compile ## Verify isolated compiled worker and article queries with stock DuckDB
+	uv run --no-project --python 3.12 --with duckdb==2.0.1 python ci/verify-stock.py
+
+example-audit: test-stock ## Execute the authored SQL audit and render its article
+	uv run --no-project --python 3.12 python examples/audit/render.py

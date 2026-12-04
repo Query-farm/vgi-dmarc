@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Find DMARC alignment failures without multiplying message counts | DuckDB SQL</title><meta name="description" content="A receiver may report a passing SPF check for a vendor domain while reporting failed SPF alignment with the message Author Domain. Repeated DKIM signatures add another complication: expanding them beside message counts can inflate totals. This example keeps one count row per aggregate record and inspects raw authentication checks separately.">
+<style>body{max-width:1120px;margin:48px auto;padding:0 24px;background:#fafbf9;color:#20352e;font:17px/1.65 system-ui,sans-serif}h1,h2{line-height:1.2}h1{font-size:42px;max-width:950px}h2{margin-top:40px}a{color:#146175}pre{background:#edf2ef;padding:20px;overflow:auto;border-radius:8px;font-size:14px}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;padding:10px;border-bottom:1px solid #c7d7cf}th{background:#e8efea}.note{border-left:4px solid #479479;padding:12px 20px;background:#eff5ef}.muted{color:#55665e}</style>
+<p class="muted">Query.Farm · Executed SQL tutorial · TypeScript worker v0.1.0</p>
+<h1>Find DMARC alignment failures without multiplying message counts</h1><p>A receiver may report a passing SPF check for a vendor domain while reporting failed SPF alignment with the message Author Domain. Repeated DKIM signatures add another complication: expanding them beside message counts can inflate totals. This example keeps one count row per aggregate record and inspects raw authentication checks separately.</p><p class="note">Executed with authored reports: 100 messages in two aggregate records and six raw authentication observations. The first record reports aligned DKIM success. The second reports raw SPF success for bounce.vendor.test and raw DKIM success for vendor.test, but both aligned results fail for example.test. No mailbox was accessed and no authentication was independently performed.</p>
+<h2>Capture observations once</h2><p>Attach the worker using the <a href="../../README.md">setup instructions</a>, then materialize the data for reuse. Replace the example path or URL with your input:</p><pre><code>CREATE TEMP TABLE records AS
+SELECT r.*
+FROM read_blob(&#x27;report.xml.gz&#x27;) f, dmarc.main.read_report(f.content) r;
+
+-- Raw results are a separate child relation: do not sum message counts after this expansion.
+SELECT record_index, mechanism, auth_domain, result
+FROM read_blob(&#x27;report.xml.gz&#x27;) f, dmarc.main.read_auth_results(f.content) a
+ORDER BY record_index, mechanism, auth_index;</code></pre>
+<h2>Join and aggregate at the right level</h2><pre><code>SELECT source_ip,
+  sum(message_count) messages,
+  dkim_aligned,
+  spf_aligned,
+  dmarc_pass
+FROM records
+GROUP BY source_ip,dkim_aligned,spf_aligned,dmarc_pass
+ORDER BY source_ip</code></pre><div class="scroll"><table><thead><tr><th>source_ip</th><th>messages</th><th>dkim_aligned</th><th>spf_aligned</th><th>dmarc_pass</th></tr></thead><tbody><tr><td>192.0.2.1</td><td>75</td><td>pass</td><td>fail</td><td>True</td></tr><tr><td>2001:db8::1</td><td>25</td><td>fail</td><td>fail</td><td>False</td></tr></tbody></table></div><p>The 75-message source passes through reported DKIM alignment even though SPF alignment fails. The 25-message source fails both aligned checks. Summing these two record rows preserves 100 messages; joining each record directly to its three raw authentication rows and summing would produce 300. Aggregate children before joining, or use EXISTS when filtering records by an authentication observation.</p>
+<h2>Preserve the limits of the evidence</h2><p>Use report_key and record_index to relate records to authentication rows. report_key is an identity hint; document_sha256 distinguishes differing decoded bodies. Identical hashes can identify exact redeliveries, but colliding report identities with different hashes need investigation. Current and legacy aggregate namespaces are supported. The parser does not authenticate the reporter, validate the complete XSD, query DNS or establish who sent the messages.</p>
+<h2>Reproduce the result</h2><pre><code>make example-audit</code></pre><p>This command builds a standalone executable, runs it outside the checkout with stock DuckDB and authored fixtures, checks the displayed result, and regenerates this article. It requires Bun and uv. Initial package and signed extension installation uses the network; the article's source data is local and synthetic.</p>
+<p class="muted">Executed 2026-12-04T17:11:14.619695+00:00 · stock DuckDB 2.0.1 · VGI 9773130dde. <a href="results.json">Captured SQL, results and executable hash</a>.</p></html>
