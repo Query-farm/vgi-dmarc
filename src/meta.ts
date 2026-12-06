@@ -1,5 +1,5 @@
 import { field, type VgiDataType, type VgiField } from "@query-farm/vgi";
-export const VERSION = "0.1.0";
+export const VERSION = "0.1.1";
 export const CATALOG_NAME = "dmarc";
 export const SOURCE_URL = "https://github.com/Query-farm/vgi-dmarc";
 export const SCHEMA_CATEGORIES = [
